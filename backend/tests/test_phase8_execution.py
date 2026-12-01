@@ -114,7 +114,7 @@ class Phase8ExecutionTest(unittest.TestCase):
                     )
             engine.dispose()
 
-    def test_api_requires_coo_and_rejects_cross_environment_action(self) -> None:
+    def test_api_executes_recovery_and_rejects_cross_environment_action(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             snapshot_id = seed_environment("test", root=root, seed=82, days=1)
@@ -144,8 +144,7 @@ class Phase8ExecutionTest(unittest.TestCase):
 
             with patch("backend.app.api.dashboard.Path.cwd", return_value=root):
                 with TestClient(app) as client:
-                    self.assertEqual(client.post("/api/v1/auth/login", json={"username": "coo", "password": "aeris-demo"}).status_code, 200)
-                    payload = {"environment": "test", "expected_version": 1, "idempotency_key": "api-approve-82", "reason": "Approve through the authenticated API."}
+                    payload = {"environment": "test", "expected_version": 1, "idempotency_key": "api-approve-82", "reason": "Approve through the API."}
                     approved = client.post(f"/api/v1/recovery/{recommendation_id}/approve", json=payload)
                     self.assertEqual(approved.status_code, 200)
                     self.assertEqual(approved.json()["recommendation"]["status"], "approved")
@@ -194,7 +193,6 @@ class Phase8ExecutionTest(unittest.TestCase):
 
             with patch("backend.app.api.dashboard.Path.cwd", return_value=root):
                 with TestClient(app) as client:
-                    client.post("/api/v1/auth/login", json={"username": "coo", "password": "aeris-demo"})
                     reset = client.post("/api/v1/scenarios/reset", json={"environment": "test", "seed": 85})
                     self.assertEqual(reset.status_code, 200)
                     self.assertTrue(reset.json()["audit_retained"])

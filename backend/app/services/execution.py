@@ -20,6 +20,7 @@ from backend.app.models import (
     ExecutionTask,
     Flight,
     AnalysisRun,
+    OperationalEvent,
     OperationalHealthScore,
     PassengerGroup,
     Recommendation,
@@ -82,11 +83,6 @@ def _audit(
     )
     session.add(event)
     return event
-
-
-def _require_coo(actor: str) -> None:
-    if actor != "coo":
-        raise AuthorizationError("coo_authorization_required")
 
 
 def _snapshot(session: Session, environment: str, snapshot_id: str | None = None) -> StateSnapshot:
@@ -211,7 +207,6 @@ def _mutate(
     expected_version: int,
     idempotency_key: str,
 ) -> Decision:
-    _require_coo(actor)
     if not reason.strip():
         raise ValidationError("decision_reason_required")
     prior = _decision_for_key(session, idempotency_key)
@@ -295,7 +290,6 @@ def modify_recommendation(
     idempotency_key: str,
     details: Mapping[str, Any],
 ) -> Recommendation:
-    _require_coo(actor)
     if not reason.strip():
         raise ValidationError("modification_reason_required")
     prior = _decision_for_key(session, idempotency_key)
@@ -355,7 +349,6 @@ def send_to_department(
     idempotency_key: str,
     department: str,
 ) -> list[ExecutionTask]:
-    _require_coo(actor)
     if not reason.strip() or not department.strip():
         raise ValidationError("department_and_reason_required")
     if _decision_for_key(session, idempotency_key):
@@ -411,7 +404,6 @@ def execute_recommendation(
     expected_version: int,
     idempotency_key: str,
 ) -> Recommendation:
-    _require_coo(actor)
     if not reason.strip():
         raise ValidationError("execution_reason_required")
     prior = _decision_for_key(session, idempotency_key)
@@ -459,7 +451,6 @@ def update_task(
     evidence: Sequence[str],
     blocker: str | None = None,
 ) -> ExecutionTask:
-    _require_coo(actor)
     task = session.get(ExecutionTask, task_id)
     if task is None:
         raise ValidationError("task_not_found")
@@ -480,22 +471,24 @@ def update_task(
 
 
 def request_analysis(session: Session, *, candidate: CandidatePlan, environment: str, actor: str) -> Recommendation:
-    _require_coo(actor)
     analysis = session.get(AnalysisRun, candidate.analysis_run_id)
     if analysis is None or analysis.environment != environment:
         raise ConflictError("candidate_environment_conflict")
-    snapshot = _snapshot(session, environment)
+    event = session.get(OperationalEvent, str(candidate.details.get("event_id", "")))
+    if event is None or event.environment != environment:
+        raise ConflictError("candidate_event_missing")
+    snapshot = _snapshot(session, environment, event.snapshot_id)
     workflow = AIWorkflowController(session)
     workflow.run_offline(
         EventContext(
             mode=environment,
-            event_id=f"phase8-analysis:{candidate.id}",
-            event_version=str(_candidate_version(candidate)),
+            event_id=event.id,
+            event_version=event.event_version,
             snapshot_id=snapshot.id,
             evidence_ids=tuple(candidate.details.get("evidence_ids", ())),
         ),
         candidate_ids=(candidate.id,),
     )
-    recommendation = create_recommendation(session, candidate=candidate, environment=environment, snapshot_id=snapshot.id, rationale="Bounded offline analysis requested by COO")
+    recommendation = create_recommendation(session, candidate=candidate, environment=environment, snapshot_id=snapshot.id, rationale="Bounded offline analysis requested by operator")
     _audit(session, environment=environment, action="analysis_requested", actor=actor, outcome="completed", details={"candidate_id": candidate.id, "snapshot_id": snapshot.id, "execution_mode": "offline", "model_calls": 0})
     return recommendation

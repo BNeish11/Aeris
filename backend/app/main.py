@@ -5,7 +5,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from .config import settings
-from .api.auth import router as auth_router
 from .api.dashboard import router as dashboard_router
 
 
@@ -27,7 +26,6 @@ app.add_middleware(
     allow_credentials=True,
 )
 
-app.include_router(auth_router)
 app.include_router(dashboard_router)
 
 

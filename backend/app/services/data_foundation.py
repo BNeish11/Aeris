@@ -1,6 +1,8 @@
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
+import random
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -32,6 +34,7 @@ from ..models import (
     StagedWorkbookRow,
     StateSnapshot,
 )
+from ..services.compliance_scoring import calculate_health, persist_health
 from ..simulation.generator import TARGETS, generate_network
 
 
@@ -168,11 +171,232 @@ def import_mci_workbook(
     return batch_id
 
 
+CRISIS_SCENARIOS: dict[str, dict[str, Any]] = {
+    "weather_ground_stop": {
+        "name": "Severe weather ground stop at MCI",
+        "description": "Ground stop at MCI forces cancellations; the first three flights need recovery.",
+        "cause": "severe-weather-ground-stop",
+        "severity": "high",
+        "facts": {},
+    },
+    "aircraft_out_of_service": {
+        "name": "Aircraft removed from service",
+        "description": "An aircraft on the affected flights fails a critical maintenance check.",
+        "cause": "aircraft-maintenance-critical",
+        "severity": "high",
+        "facts": {"aircraft_ready": False},
+    },
+    "crew_legality_risk": {
+        "name": "Crew duty-limit risk",
+        "description": "Crew on the affected flights approach duty-hour limits with reserves short.",
+        "cause": "crew-duty-limit",
+        "severity": "high",
+        "facts": {"crew_eligible": False},
+    },
+    "destination_airport_closure": {
+        "name": "Destination airport closure",
+        "description": "A destination airport is closed for part of the day.",
+        "cause": "airport-closure",
+        "severity": "critical",
+        "facts": {"airport_permitted": False},
+    },
+    "hotel_seat_shortfall": {
+        "name": "Hotel and seat shortfall",
+        "description": "Passengers exceed available hotel rooms and later-flight seats.",
+        "cause": "capacity-shortfall",
+        "severity": "medium",
+        "facts": {"passengers_accommodated": False},
+    },
+}
+DEFAULT_TEST_SCENARIO = "weather_ground_stop"
+LIVE_WORKBOOK = Path("docs") / "Southwest_MCI_Disruption_Recovery_Dataset.xlsx"
+
+
+def _write_scenario(
+    session: Session,
+    environment: str,
+    snapshot_id: str,
+    network,
+    seed: int,
+    scenario_key: str,
+) -> None:
+    if scenario_key not in CRISIS_SCENARIOS:
+        raise ValueError(f"unknown crisis scenario: {scenario_key}")
+    definition = CRISIS_SCENARIOS[scenario_key]
+    event_id = f"{environment}-scenario-{scenario_key}-{seed}"
+    analysis_id = f"{environment}-analysis-{scenario_key}-{seed}"
+    candidate_id = f"{environment}-candidate-{scenario_key}-{seed}"
+    affected_flights = [flight["id"] for flight in network.flights[:3]]
+    facts = {
+        "aircraft_ready": True,
+        "crew_eligible": True,
+        "airport_permitted": True,
+        "passengers_accommodated": True,
+        "resources_fulfilled": True,
+        "approval_within_limit": True,
+        **definition["facts"],
+    }
+    session.merge(
+        OperationalEvent(
+            id=event_id,
+            environment=environment,
+            snapshot_id=snapshot_id,
+            status="active",
+            event_version=f"crisis-{scenario_key}-1",
+            cause=definition["cause"],
+            severity=definition["severity"],
+            detected_at=datetime.now(timezone.utc),
+            affected_ids=affected_flights,
+            evidence={
+                "provenance": "synthetic_generated",
+                "scenario_key": scenario_key,
+                "scenario_name": definition["name"],
+                "description": definition["description"],
+            },
+        )
+    )
+    session.merge(
+        AnalysisRun(
+            id=analysis_id,
+            environment=environment,
+            snapshot_id=snapshot_id,
+            status="available",
+        )
+    )
+    session.merge(
+        CandidatePlan(
+            id=candidate_id,
+            analysis_run_id=analysis_id,
+            status="eligible",
+            details={
+                "scenario_key": scenario_key,
+                "scenario_name": definition["name"],
+                "description": definition["description"],
+                "candidate_version": 1,
+                "snapshot_id": snapshot_id,
+                "event_id": event_id,
+                "evidence_ids": [event_id],
+                "rule_version": "phase5-1",
+                "compliance_facts": facts,
+                "simulated_effects": [
+                    {"entity_type": "flight", "entity_id": flight_id, "status": "recovery_scheduled"}
+                    for flight_id in affected_flights
+                ],
+                "provenance": "synthetic_generated",
+            },
+        )
+    )
+
+
+def _write_live_feed(session: Session, environment: str, snapshot_id: str, network: Any, seed: int) -> None:
+    """Simulated live feed for Live: deterministic, every row labeled synthetic_generated.
+
+    Writes health windows (scored through the same calculate_health path as execution),
+    monitoring events, and audit ticks. Nothing here is operational data.
+    """
+    rng = random.Random(seed)
+    now = datetime.now(timezone.utc)
+    flight_ids = [flight["id"] for flight in network.flights]
+    flight_total = len(flight_ids)
+    crew_total = len(network.crew)
+    aircraft_total = len(network.aircraft)
+    passenger_total = network.itinerary_count
+    resource_total = len(network.resources)
+    previous_score = None
+    for window in range(6):
+        # Simulated pressure drifts over six windows; counts stay within denominators.
+        flights_ok = flight_total - rng.randint(0, max(1, flight_total // 25))
+        crew_ok = crew_total - rng.randint(0, max(1, crew_total // 30))
+        aircraft_ok = aircraft_total - rng.randint(0, max(1, aircraft_total // 20))
+        resources_ok = resource_total - rng.randint(0, max(1, resource_total // 5))
+        areas = {
+            "F": (flights_ok, flight_total, flight_total > 0),
+            "A": (aircraft_ok, aircraft_total, aircraft_total > 0),
+            "C": (crew_ok, crew_total, crew_total > 0),
+            "P": (passenger_total, passenger_total, passenger_total > 0),
+            "W": (1, 1, True),
+            "R": (resources_ok, resource_total, resource_total > 0),
+        }
+        result = calculate_health(areas)
+        row = persist_health(
+            session,
+            environment=environment,
+            snapshot_id=snapshot_id,
+            measurement_window=f"simulated-live-feed-{window:02d}",
+            result=result,
+            previous_score=previous_score,
+        )
+        previous_score = row.overall_score
+
+    feed_causes = [
+        ("weather_hold", "warning", "Weather hold at an origin airport; departures metered."),
+        ("late_inbound_aircraft", "warning", "Inbound aircraft running late against the rotation plan."),
+        ("crew_duty_pressure", "high", "Crew duty hours approaching the limit on a rotation."),
+        ("maintenance_deferral", "high", "Aircraft maintenance deferral under review."),
+        ("passenger_connection_risk", "warning", "Connecting passengers at risk of missing a connection."),
+        ("resource_shortage", "monitoring", "Recovery resource availability below planned level."),
+    ]
+    for index in range(8):
+        cause, severity, description = feed_causes[rng.randrange(len(feed_causes))]
+        affected = rng.sample(flight_ids, k=min(3, len(flight_ids)))
+        event_id = f"live-sim-{seed}-{index:02d}"
+        if session.get(OperationalEvent, event_id) is None:
+            session.add(
+                OperationalEvent(
+                    id=event_id,
+                    environment=environment,
+                    snapshot_id=snapshot_id,
+                    status="monitoring",
+                    event_version="simulated-feed-1",
+                    cause=cause,
+                    severity=severity,
+                    detected_at=now - timedelta(minutes=(8 - index) * 45),
+                    affected_ids=affected,
+                    evidence={
+                        "provenance": "synthetic_generated",
+                        "feed": "simulated_live",
+                        "description": description,
+                    },
+                )
+            )
+
+    for index in range(4):
+        session.add(
+            AuditEvent(
+                id=uuid4().hex,
+                environment=environment,
+                action="simulated_feed_update",
+                created_at=now - timedelta(minutes=(4 - index) * 20),
+                details={
+                    "provenance": "synthetic_generated",
+                    "feed": "simulated_live",
+                    "sequence": index,
+                    "note": "Simulated live feed tick. Not operational data.",
+                },
+            )
+        )
+
+
+def build_live_database(
+    root: Path | None = None,
+    workbook: Path = LIVE_WORKBOOK,
+    seed: int = 20261130,
+    days: int = 30,
+) -> str:
+    """Build live.db: provided MCI workbook rows plus labeled synthetic baseline and simulated feed."""
+    live_path = (root or Path.cwd()) / "live.db"
+    if live_path.exists():
+        live_path.unlink()
+    import_mci_workbook(workbook, "live", root)
+    return seed_environment("live", root=root, seed=seed, days=days, scenario=None)
+
+
 def seed_environment(
     environment: str,
     root: Path | None = None,
     seed: int = 20261130,
     days: int = 30,
+    scenario: str | None = None,
 ) -> str:
     context = EnvironmentContext(environment, f"phase1-{seed}")
     engine = create_engine_for(context.environment, root)
@@ -253,61 +477,10 @@ def seed_environment(
             )
         )
         session.flush()
-        event_id = f"{context.environment}-scenario-{seed}"
-        analysis_id = f"{context.environment}-analysis-{seed}"
-        candidate_id = f"{context.environment}-candidate-{seed}"
-        affected_flights = [flight["id"] for flight in network.flights[:3]]
-        session.merge(
-            OperationalEvent(
-                id=event_id,
-                environment=context.environment,
-                snapshot_id=snapshot_id,
-                status="active",
-                event_version="synthetic-scenario-1",
-                cause="synthetic-weather-delay",
-                severity="high",
-                detected_at=datetime.now(timezone.utc),
-                affected_ids=affected_flights,
-                evidence={
-                    "provenance": "synthetic_generated",
-                    "scenario_name": "Morning network disruption",
-                    "description": "Synthetic delay used to exercise the decision-support workflow.",
-                },
-            )
-        )
-        session.merge(
-            AnalysisRun(
-                id=analysis_id,
-                environment=context.environment,
-                snapshot_id=snapshot_id,
-                status="available",
-            )
-        )
-        session.merge(
-            CandidatePlan(
-                id=candidate_id,
-                analysis_run_id=analysis_id,
-                status="eligible",
-                details={
-                    "scenario_name": "Morning network disruption",
-                    "description": "Synthetic delay used to exercise the decision-support workflow.",
-                    "candidate_version": 1,
-                    "event_id": event_id,
-                    "evidence_ids": [event_id],
-                    "rule_version": "phase5-1",
-                    "compliance_facts": {
-                        "aircraft_ready": True,
-                        "crew_eligible": True,
-                        "airport_permitted": True,
-                        "passengers_accommodated": True,
-                        "resources_fulfilled": True,
-                        "approval_within_limit": True,
-                    },
-                    "simulated_effects": [{"type": "schedule_recovery", "affected_flights": affected_flights}],
-                    "provenance": "synthetic_generated",
-                },
-            )
-        )
+        if scenario is not None:
+            _write_scenario(session, context.environment, snapshot_id, network, seed, scenario)
+        if scenario is None and context.environment == "live":
+            _write_live_feed(session, context.environment, snapshot_id, network, seed)
         crew_assignments = []
         for index, flight in enumerate(network.flights):
             pilot_start = (index * 2) % TARGETS["pilots"]
@@ -376,6 +549,7 @@ def reset_test_database(
     root: Path | None = None,
     seed: int = 20261130,
     days: int = 30,
+    scenario: str | None = None,
 ) -> str:
     engine = create_engine_for("test", root)
     Base.metadata.create_all(engine)
@@ -386,4 +560,4 @@ def reset_test_database(
             session.execute(delete(table))
         session.commit()
     engine.dispose()
-    return seed_environment("test", root=root, seed=seed, days=days)
+    return seed_environment("test", root=root, seed=seed, days=days, scenario=scenario or DEFAULT_TEST_SCENARIO)

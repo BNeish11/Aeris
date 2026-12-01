@@ -43,11 +43,6 @@
 .foundation-page { display: grid; gap: 16px; max-width: 760px; padding: 24px; }
 .foundation-page .empty-state { margin-top: 8px; }
 .command-center { position: fixed; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--teal); color: var(--teal); background: var(--sidebar); cursor: pointer; font: inherit; font-size: 12px; }
-.auth-layout { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: var(--background); }
-.auth-card { display: grid; gap: 16px; width: min(100%, 420px); padding: 32px; border: 1px solid var(--border); background: var(--card); }
-.auth-card h1 { margin: 0; font-size: 26px; }
-.auth-card label { display: grid; gap: 7px; color: var(--secondary-text); font-size: 12px; }
-.auth-card input { padding: 11px; border: 1px solid var(--border); color: var(--text); background: var(--background); font: inherit; }
 .primary-button { padding: 12px; border: 1px solid var(--teal); color: var(--background); background: var(--teal); cursor: pointer; font: inherit; font-weight: 700; }
 .form-error { margin: 0; color: var(--critical); font-size: 12px; }
 .subtabs, .segmented { display: flex; flex-wrap: wrap; gap: 8px; }

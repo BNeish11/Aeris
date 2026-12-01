@@ -468,7 +468,7 @@ def task_update(task_id: str, payload: TaskUpdateRequest, auth: object = Depends
 @router.post("/scenarios/reset", dependencies=[Depends(_authenticated)])
 def reset_scenario(payload: ResetRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
     root = Path.cwd()
-    snapshot_id = reset_test_database(root=root, seed=payload.seed or 20261130)
+    snapshot_id = reset_test_database(root=root, seed=payload.seed or 20261130, scenario=payload.scenario)
     audit_session = _db("test")
     try:
         _audit = AuditEvent(id=uuid4().hex, environment="test", action="test_environment_reset", created_at=datetime.now(timezone.utc), details={"actor": auth.actor, "outcome": "reset", "snapshot_id": snapshot_id, "retains_audit": True})
@@ -476,7 +476,7 @@ def reset_scenario(payload: ResetRequest, auth: object = Depends(require_session
         audit_session.commit()
     finally:
         _close(audit_session)
-    return {"environment": "test", "snapshot_id": snapshot_id, "audit_retained": True}
+    return {"environment": "test", "snapshot_id": snapshot_id, "scenario": payload.scenario or "weather_ground_stop", "audit_retained": True}
 
 
 @router.post("/commands/preview", response_model=PreviewResponse, dependencies=[Depends(_authenticated)])

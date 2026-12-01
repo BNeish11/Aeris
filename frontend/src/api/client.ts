@@ -5,8 +5,8 @@ export type ApiError = {
 }
 
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const baseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
-  const response = await fetch(`${baseUrl}${path}`, { signal, credentials: 'include' })
+  const baseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
+  const response = await fetch(`${baseUrl}${path}`, { signal })
   if (!response.ok) {
     throw new Error(`Backend returned HTTP ${response.status}`)
   }

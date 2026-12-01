@@ -14,17 +14,11 @@ class Phase7DashboardApiTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             live_snapshot = seed_environment("live", root=root, seed=71, days=1)
-            test_snapshot = seed_environment("test", root=root, seed=72, days=1)
+            test_snapshot = seed_environment(
+                "test", root=root, seed=72, days=1, scenario="weather_ground_stop"
+            )
             with patch("backend.app.api.dashboard.Path.cwd", return_value=root):
                 with TestClient(app) as client:
-                    login = client.post(
-                        "/api/v1/auth/login",
-                        json={"username": "coo"},
-                    )
-                    self.assertEqual(login.status_code, 200)
-                    session = client.get("/api/v1/auth/session")
-                    self.assertEqual(session.json()["authenticated"], True)
-
                     overview = client.get("/api/v1/overview?environment=test")
                     self.assertEqual(overview.status_code, 200)
                     self.assertEqual(overview.json()["meta"]["snapshot_id"], test_snapshot)
@@ -46,10 +40,6 @@ class Phase7DashboardApiTest(unittest.TestCase):
             seed_environment("test", root=root, seed=73, days=1)
             with patch("backend.app.api.dashboard.Path.cwd", return_value=root):
                 with TestClient(app) as client:
-                    client.post(
-                        "/api/v1/auth/login",
-                        json={"username": "coo"},
-                    )
                     preview = client.post(
                         "/api/v1/commands/preview",
                         json={"environment": "test", "text": "approve candidate-1"},

@@ -98,14 +98,18 @@ class TaskUpdateRequest(BaseModel):
     blocker: str | None = Field(default=None, max_length=500)
 
 
+CrisisScenarioKey = Literal[
+    "weather_ground_stop",
+    "aircraft_out_of_service",
+    "crew_legality_risk",
+    "destination_airport_closure",
+    "hotel_seat_shortfall",
+]
+
+
 class ResetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     environment: Literal["test"]
     seed: int | None = None
-
-
-class SessionResponse(BaseModel):
-    authenticated: bool
-    actor: str | None = None
-    role: str | None = None
+    scenario: CrisisScenarioKey | None = None

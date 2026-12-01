@@ -21,18 +21,6 @@ async function installApiFixtures(page: Page, failOverview = false) {
       })
       return
     }
-    if (path.endsWith('/auth/login')) {
-      await route.fulfill({ json: { authenticated: true, actor: 'coo', role: 'COO' } })
-      return
-    }
-    if (path.endsWith('/auth/session')) {
-      await route.fulfill({ json: { authenticated: true, actor: 'coo', role: 'COO' } })
-      return
-    }
-    if (path.endsWith('/auth/logout')) {
-      await route.fulfill({ json: { authenticated: false } })
-      return
-    }
     if (path.endsWith('/overview')) {
       if (failOverview) {
         await route.fulfill({ status: 503, body: 'operational_data_unavailable' })
@@ -91,8 +79,7 @@ async function installApiFixtures(page: Page, failOverview = false) {
 
 test('navigates the nine tabs and preserves the command center', async ({ page }) => {
   await installApiFixtures(page)
-  await page.goto('/sign-in')
-  await page.getByRole('button', { name: 'Enter demo' }).click()
+  await page.goto('/overview')
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
 
   for (const label of ['Operations', 'Disruptions', 'Recovery', 'Progress', 'Scenario Lab', 'Analytics', 'Activity & Audit', 'Settings']) {
@@ -114,8 +101,7 @@ test('navigates the nine tabs and preserves the command center', async ({ page }
 
 test('shows explicit empty and error states', async ({ page }) => {
   await installApiFixtures(page, true)
-  await page.goto('/sign-in')
-  await page.getByRole('button', { name: 'Enter demo' }).click()
+  await page.goto('/overview')
   await expect(page.getByRole('alert')).toContainText('Unable to load persisted data.', { timeout: 15_000 })
   await page.goto('/operations')
   await expect(page.getByText('No flights records in test mode.')).toBeVisible()

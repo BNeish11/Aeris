@@ -17,12 +17,11 @@ export type RecommendationAction = {
   reason: string
 }
 
-export const baseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+export const baseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
 
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
-    credentials: 'include',
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
@@ -33,21 +32,6 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
     throw new Error(detail || `Backend returned HTTP ${response.status}`)
   }
   return (await response.json()) as T
-}
-
-export function login(username: string) {
-  return requestJson<{ authenticated: boolean; actor?: string; role?: string }>('/api/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ username }),
-  })
-}
-
-export function logout() {
-  return requestJson<{ authenticated: boolean }>('/api/v1/auth/logout', { method: 'POST' })
-}
-
-export function getSession() {
-  return requestJson<{ authenticated: boolean; actor?: string; role?: string }>('/api/v1/auth/session')
 }
 
 export function getOverview(environment: Environment, signal?: AbortSignal) {
@@ -143,10 +127,14 @@ export function updateTask(taskId: string, payload: { environment: Environment; 
   })
 }
 
-export function resetScenario(seed?: number) {
-  return requestJson<{ environment: 'test'; snapshot_id: string; audit_retained: boolean }>('/api/v1/scenarios/reset', {
+export function resetScenario(seed?: number, scenario?: string) {
+  return requestJson<{ environment: 'test'; snapshot_id: string; scenario: string; audit_retained: boolean }>('/api/v1/scenarios/reset', {
     method: 'POST',
-    body: JSON.stringify({ environment: 'test', ...(seed === undefined ? {} : { seed }) }),
+    body: JSON.stringify({
+      environment: 'test',
+      ...(seed === undefined ? {} : { seed }),
+      ...(scenario === undefined ? {} : { scenario }),
+    }),
   })
 }
 
@@ -158,5 +146,5 @@ export function changeEnvironment(environment: Environment) {
 }
 
 export function subscribeToEvents(environment: Environment) {
-  return new EventSource(`${baseUrl}/api/v1/system/events?environment=${environment}`, { withCredentials: true })
+  return new EventSource(`${baseUrl}/api/v1/system/events?environment=${environment}`)
 }

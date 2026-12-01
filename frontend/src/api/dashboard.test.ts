@@ -12,7 +12,7 @@ describe('dashboard API boundary', () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/v1/overview?environment=test'),
-      expect.objectContaining({ credentials: 'include' }),
+      expect.anything(),
     )
   })
 
