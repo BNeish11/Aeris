@@ -1,0 +1,27 @@
+:root {
+  --background: #0b1420;
+  --card: #172838;
+  --border: #304451;
+  --teal: #35c7bb;
+  --success: #35c98a;
+  --warning: #e8b94f;
+  --critical: #e45d60;
+  --text: #e8eef2;
+  --secondary-text: #a9bbc6;
+  font-family: Roboto, Arial, sans-serif;
+  color: var(--text);
+  background: var(--background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}

@@ -1,0 +1,149 @@
+#root {
+  min-height: 100vh;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 48px 56px 32px;
+  box-sizing: border-box;
+}
+
+.masthead,
+.panel-heading,
+footer,
+.health-grid {
+  display: flex;
+}
+
+.masthead {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 32px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+h1,
+h2 {
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+h1 {
+  font-size: clamp(30px, 5vw, 52px);
+  line-height: 1.05;
+}
+
+h2 {
+  font-size: 20px;
+}
+
+.mode-label {
+  border: 1px solid var(--teal);
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+.status-panel {
+  margin-top: 56px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.panel-heading {
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding: 24px;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--warning);
+  background: transparent;
+}
+
+.status-dot.is-ready {
+  border-color: var(--success);
+  background: var(--success);
+}
+
+.status-message {
+  margin: 0;
+  padding: 24px;
+  color: var(--secondary-text);
+}
+
+.status-message.is-error {
+  color: var(--critical);
+}
+
+.health-grid {
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.health-grid div {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 20px 24px;
+  border-top: 1px solid var(--border);
+}
+
+dt {
+  color: var(--secondary-text);
+  font-size: 11px;
+  margin-bottom: 8px;
+}
+
+dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+footer {
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding-top: 32px;
+  color: var(--secondary-text);
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .shell {
+    padding: 28px 20px 24px;
+  }
+
+  .masthead {
+    flex-direction: column;
+  }
+
+  .status-panel {
+    margin-top: 32px;
+  }
+
+  footer {
+    flex-direction: column;
+  }
+}
