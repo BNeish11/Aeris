@@ -11,7 +11,7 @@ type UiState = {
 
 export const useUiStore = create<UiState>((set) => ({
   sidebarCollapsed: false,
-  environment: 'test',
+  environment: 'live',
   aiExecutionMode: 'offline',
   setEnvironment: (environment) => set({ environment }),
   setAiExecutionMode: (aiExecutionMode) => set({ aiExecutionMode }),

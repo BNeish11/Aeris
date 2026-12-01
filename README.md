@@ -61,8 +61,9 @@ npm run test:e2e
 
 The browser suite uses deterministic API fixtures for UI validation and runs
 with the local Chromium installed by `npx playwright install chromium`. It does
-not invoke active AI or external operational sources. The demo account is
-`coo` / `aeris-demo`; use Test mode and the Scenario Lab reset for offline
+not invoke active AI or external operational sources. Enter the local `coo`
+demo user; no password is required. The session cookie is only a temporary
+local access gate. Use Test mode and the Scenario Lab reset for offline
 rehearsal. Active model validation requires a separately approved scope and
 cost estimate and is not part of the default checks.
 

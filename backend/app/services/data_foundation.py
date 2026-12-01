@@ -23,7 +23,10 @@ from ..models import (
     ImportBatch,
     Itinerary,
     ItinerarySegment,
+    AnalysisRun,
+    CandidatePlan,
     PassengerGroup,
+    OperationalEvent,
     RecoveryResource,
     SourceRegistry,
     StagedWorkbookRow,
@@ -250,6 +253,61 @@ def seed_environment(
             )
         )
         session.flush()
+        event_id = f"{context.environment}-scenario-{seed}"
+        analysis_id = f"{context.environment}-analysis-{seed}"
+        candidate_id = f"{context.environment}-candidate-{seed}"
+        affected_flights = [flight["id"] for flight in network.flights[:3]]
+        session.merge(
+            OperationalEvent(
+                id=event_id,
+                environment=context.environment,
+                snapshot_id=snapshot_id,
+                status="active",
+                event_version="synthetic-scenario-1",
+                cause="synthetic-weather-delay",
+                severity="high",
+                detected_at=datetime.now(timezone.utc),
+                affected_ids=affected_flights,
+                evidence={
+                    "provenance": "synthetic_generated",
+                    "scenario_name": "Morning network disruption",
+                    "description": "Synthetic delay used to exercise the decision-support workflow.",
+                },
+            )
+        )
+        session.merge(
+            AnalysisRun(
+                id=analysis_id,
+                environment=context.environment,
+                snapshot_id=snapshot_id,
+                status="available",
+            )
+        )
+        session.merge(
+            CandidatePlan(
+                id=candidate_id,
+                analysis_run_id=analysis_id,
+                status="eligible",
+                details={
+                    "scenario_name": "Morning network disruption",
+                    "description": "Synthetic delay used to exercise the decision-support workflow.",
+                    "candidate_version": 1,
+                    "event_id": event_id,
+                    "evidence_ids": [event_id],
+                    "rule_version": "phase5-1",
+                    "compliance_facts": {
+                        "aircraft_ready": True,
+                        "crew_eligible": True,
+                        "airport_permitted": True,
+                        "passengers_accommodated": True,
+                        "resources_fulfilled": True,
+                        "approval_within_limit": True,
+                    },
+                    "simulated_effects": [{"type": "schedule_recovery", "affected_flights": affected_flights}],
+                    "provenance": "synthetic_generated",
+                },
+            )
+        )
         crew_assignments = []
         for index, flight in enumerate(network.flights):
             pilot_start = (index * 2) % TARGETS["pilots"]

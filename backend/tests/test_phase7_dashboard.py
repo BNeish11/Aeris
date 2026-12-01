@@ -19,7 +19,7 @@ class Phase7DashboardApiTest(unittest.TestCase):
                 with TestClient(app) as client:
                     login = client.post(
                         "/api/v1/auth/login",
-                        json={"username": "coo", "password": "aeris-demo"},
+                        json={"username": "coo"},
                     )
                     self.assertEqual(login.status_code, 200)
                     session = client.get("/api/v1/auth/session")
@@ -35,6 +35,11 @@ class Phase7DashboardApiTest(unittest.TestCase):
                     self.assertEqual(flights.json()["meta"]["environment"], "live")
                     self.assertGreater(flights.json()["data"]["total"], 0)
 
+                    scenarios = client.get("/api/v1/recovery?environment=test")
+                    self.assertEqual(scenarios.status_code, 200)
+                    self.assertEqual(len(scenarios.json()["plans"]), 1)
+                    self.assertEqual(scenarios.json()["plans"][0]["status"], "eligible")
+
     def test_preview_and_event_stream_are_read_only(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -43,7 +48,7 @@ class Phase7DashboardApiTest(unittest.TestCase):
                 with TestClient(app) as client:
                     client.post(
                         "/api/v1/auth/login",
-                        json={"username": "coo", "password": "aeris-demo"},
+                        json={"username": "coo"},
                     )
                     preview = client.post(
                         "/api/v1/commands/preview",
@@ -57,16 +62,11 @@ class Phase7DashboardApiTest(unittest.TestCase):
                     self.assertEqual(events.status_code, 200)
                     self.assertIn("heartbeat", events.text)
 
-    def test_dashboard_requires_session_and_reports_unseeded_data(self) -> None:
+    def test_dashboard_is_account_independent_and_reports_unseeded_data(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with patch("backend.app.api.dashboard.Path.cwd", return_value=root):
                 with TestClient(app) as client:
-                    self.assertEqual(client.get("/api/v1/overview?environment=test").status_code, 401)
-                    client.post(
-                        "/api/v1/auth/login",
-                        json={"username": "coo", "password": "aeris-demo"},
-                    )
                     self.assertEqual(client.get("/api/v1/overview?environment=test").status_code, 503)
 
 

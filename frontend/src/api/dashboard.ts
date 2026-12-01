@@ -23,7 +23,10 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
   })
   if (!response.ok) {
     const detail = await response.text()
@@ -32,10 +35,10 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   return (await response.json()) as T
 }
 
-export function login(username: string, password: string) {
+export function login(username: string) {
   return requestJson<{ authenticated: boolean; actor?: string; role?: string }>('/api/v1/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username }),
   })
 }
 
@@ -77,7 +80,7 @@ export function getAudit(environment: Environment, signal?: AbortSignal) {
 }
 
 export function getAgents(environment: Environment, signal?: AbortSignal) {
-  return requestJson<ApiResponse<{ workflows: Record<string, unknown>[]; agents: Record<string, unknown>[]; tools: Record<string, unknown>[] }>>(`/api/v1/agents?environment=${environment}`, { signal })
+  return requestJson<ApiResponse<{ workflows: Record<string, unknown>[]; agents: Record<string, unknown>[]; configured_agents: Record<string, unknown>[]; tools: Record<string, unknown>[] }>>(`/api/v1/agents?environment=${environment}`, { signal })
 }
 
 export function getSettings(environment: Environment, signal?: AbortSignal) {

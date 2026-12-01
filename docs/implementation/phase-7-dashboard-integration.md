@@ -28,6 +28,9 @@ department assignment, or operational state mutation.
 - Added record detail disclosure, filters/search for operational records,
   explicit empty/error/loading states, backend session sign-in, independent
   Live/Test and Offline/Active UI controls, and command intent previews.
+- Added deterministic synthetic scenario records to both seeded environments
+  and rendered them in Scenario Lab. Local Live mode remains isolated from
+  Test mode and does not provide a Test reset control.
 - Added Vitest/jsdom regression tooling and focused API-boundary tests.
 
 ## Safety and phase boundaries
@@ -79,9 +82,9 @@ department assignment, or operational state mutation.
   store.
 - SSE currently emits persisted events available at subscription time and a
   heartbeat. It does not supervise or start the explicit monitoring scheduler.
-- Scenario definitions, monitoring lifecycle controls, recovery lifecycle
-  mutations, and task creation are not exposed because their authoritative
-  Phase 8 state and services do not yet exist.
+- Monitoring lifecycle controls, recovery lifecycle mutations, and task
+  creation remain bounded by the Phase 8 services; Scenario Lab exposes the
+  seeded synthetic scenario records and environment selection.
 - The current frontend retains the Phase 6 global CSS surface while adding
   Phase 7 feature behavior; a later visual cleanup can split feature styles
   into CSS Modules without changing contracts.

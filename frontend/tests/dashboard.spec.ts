@@ -92,7 +92,7 @@ async function installApiFixtures(page: Page, failOverview = false) {
 test('navigates the nine tabs and preserves the command center', async ({ page }) => {
   await installApiFixtures(page)
   await page.goto('/sign-in')
-  await page.getByRole('button', { name: 'Enter command center' }).click()
+  await page.getByRole('button', { name: 'Enter demo' }).click()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
 
   for (const label of ['Operations', 'Disruptions', 'Recovery', 'Progress', 'Scenario Lab', 'Analytics', 'Activity & Audit', 'Settings']) {
@@ -115,7 +115,7 @@ test('navigates the nine tabs and preserves the command center', async ({ page }
 test('shows explicit empty and error states', async ({ page }) => {
   await installApiFixtures(page, true)
   await page.goto('/sign-in')
-  await page.getByRole('button', { name: 'Enter command center' }).click()
+  await page.getByRole('button', { name: 'Enter demo' }).click()
   await expect(page.getByRole('alert')).toContainText('Unable to load persisted data.', { timeout: 15_000 })
   await page.goto('/operations')
   await expect(page.getByText('No flights records in test mode.')).toBeVisible()

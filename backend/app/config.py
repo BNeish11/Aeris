@@ -12,7 +12,13 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origins(self) -> list[str]:
-        return [self.allowed_local_origin]
+        return list(dict.fromkeys(
+            [
+                self.allowed_local_origin,
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+            ]
+        ))
 
 
 settings = Settings()

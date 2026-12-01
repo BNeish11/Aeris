@@ -50,6 +50,7 @@ from backend.app.models import (
     WorkflowRun,
 )
 from backend.app.services.data_foundation import reset_test_database
+from backend.app.agents.factory import APPROVED_AGENTS
 from backend.app.services.execution import (
     AuthorizationError,
     ConflictError,
@@ -293,7 +294,19 @@ def agents(environment: Environment = Query("test")) -> dict[str, Any]:
         workflow_ids = [item.id for item in workflows]
         agent_runs = session.scalars(select(AgentRun).where(AgentRun.workflow_run_id.in_(workflow_ids))).all() if workflow_ids else []
         tools = session.scalars(select(ToolInvocation).where(ToolInvocation.workflow_run_id.in_(workflow_ids))).all() if workflow_ids else []
-        return {"meta": _meta(environment, _latest_snapshot(session, environment)), "workflows": [_row(item) for item in workflows], "agents": [_row(item) for item in agent_runs], "tools": [_row(item) for item in tools]}
+        configured_agents = [
+            {
+                "id": configuration.role,
+                "role": configuration.role,
+                "model": configuration.model,
+                "reasoning": configuration.reasoning,
+                "status": "ready",
+                "execution_mode": "offline",
+                "environment": environment,
+            }
+            for configuration in APPROVED_AGENTS
+        ]
+        return {"meta": _meta(environment, _latest_snapshot(session, environment)), "workflows": [_row(item) for item in workflows], "agents": [_row(item) for item in agent_runs], "configured_agents": configured_agents, "tools": [_row(item) for item in tools]}
     finally:
         _close(session)
 
@@ -454,8 +467,6 @@ def task_update(task_id: str, payload: TaskUpdateRequest, auth: object = Depends
 
 @router.post("/scenarios/reset", dependencies=[Depends(_authenticated)])
 def reset_scenario(payload: ResetRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
-    if auth.actor != "coo":
-        raise HTTPException(status_code=403, detail="coo_authorization_required")
     root = Path.cwd()
     snapshot_id = reset_test_database(root=root, seed=payload.seed or 20261130)
     audit_session = _db("test")
