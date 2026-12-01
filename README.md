@@ -12,7 +12,10 @@ Phase 0 currently provides:
 - Offline AI configuration defaults and a non-secret environment template.
 - No database files, migrations, operational data, model workflow, or consequential actions.
 
-Figma MCP access and the proposed OpenAI model IDs remain verification items. No active OpenAI call is performed by the Phase 0 shell.
+Phase 0 verification is complete. The shell still performs no automatic OpenAI
+calls, and all AI execution remains offline by default. The verified design and
+connectivity evidence is recorded in
+[`docs/implementation/phase-0-bootstrap.md`](docs/implementation/phase-0-bootstrap.md).
 
 ## Local setup
 
@@ -24,6 +27,11 @@ py -3.12 -m venv .venv
 Copy-Item .env.example .env
 .venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload --port 8000
 ```
+
+Enter `OPENAI_API_KEY` only in the local, ignored `.env` file when an explicitly
+approved connectivity test is required. Never commit or print the value.
+Operational application startup, health checks, polling, and scheduled
+monitoring must not make model calls.
 
 ### Frontend
 
@@ -38,10 +46,19 @@ The frontend defaults to `http://localhost:8000`. Set `VITE_API_BASE_URL` in `fr
 ## Verification
 
 ```powershell
+.venv\Scripts\python.exe -m pip check
+.venv\Scripts\python.exe -m unittest discover -s backend\tests -p "test_*.py"
 .venv\Scripts\python.exe -c "import sqlite3; print(sqlite3.sqlite_version)"
 .venv\Scripts\python.exe -c "from fastapi.testclient import TestClient; from backend.app.main import app; response = TestClient(app).get('/api/v1/system/health'); print(response.status_code, response.json())"
 Set-Location frontend
+npm run lint
 npm run build
 ```
 
-Phase 1 requires separate authorization. Do not create `live.db` or `test.db` manually; database files belong to the Phase 1 migration process.
+Verified Phase 0 backend pins are FastAPI `0.115.12`, HTTPX `0.28.1`,
+OpenAI `2.44.0`, OpenAI Agents `0.6.9`, pydantic-settings `2.16.3`, and
+Uvicorn `0.55.0`, on Python `3.12.10`. The frontend uses the committed npm
+lockfile and its Vite/React/TypeScript toolchain.
+
+Phase 1 requires separate authorization. Do not create `live.db` or `test.db`
+manually; database files belong to the Phase 1 migration process.

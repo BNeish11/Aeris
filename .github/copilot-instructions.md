@@ -5,6 +5,13 @@
 - Preserve the approved architecture and Figma design. Do not silently reduce scope or substitute technologies.
 - AERIS is an educational, synthetic-data decision-support MVP. Never authorize or execute real airline operations.
 - Keep OpenAI credentials server-side, use offline mode by default, never fabricate model activity, and never log private chain-of-thought.
+- The verified Phase 0 model configuration is `gpt-6.1-terra` (medium),
+  `gpt-6-luna` (low), and `gpt-6.2-sol` (medium). Keep the aggregate maximum
+  at 15 model calls per operational workflow, use zero automatic retries, and
+  never add model calls to startup, health checks, polling, or scheduled jobs.
+- Figma is a visual reference only. Do not treat navigation-only screen entries,
+  placeholder content, or unverified component/variable data as operational
+  requirements.
 - Keep live and test environments isolated in data, caches, jobs, event streams, IDs, and audit context.
 - Backend owns business logic, validation, safety/compliance gates, scores, permissions, and consequential simulated mutations. The frontend is not a security boundary.
 - Do not create database files before Phase 1 migrations. Do not invent operational data, metrics, activity, progress, evidence, or feasible resources.
