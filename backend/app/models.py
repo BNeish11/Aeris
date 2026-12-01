@@ -307,6 +307,12 @@ class RuleRegistry(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     version: Mapped[str] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(24))
+    source: Mapped[str] = mapped_column(String(255), default="AERIS")
+    category: Mapped[str] = mapped_column(String(64), default="operational")
+    effective_date: Mapped[str] = mapped_column(String(32), default="")
+    owner: Mapped[str] = mapped_column(String(120), default="AERIS")
+    required_facts: Mapped[list] = mapped_column(JSON, default=list)
+    verification_status: Mapped[str] = mapped_column(String(24), default="verified")
 
 
 class RuleEvaluation(Base):
@@ -315,6 +321,26 @@ class RuleEvaluation(Base):
     rule_id: Mapped[str] = mapped_column(ForeignKey("rule_registry.id"))
     candidate_plan_id: Mapped[str] = mapped_column(ForeignKey("candidate_plans.id"))
     outcome: Mapped[str] = mapped_column(String(24))
+    facts: Mapped[dict] = mapped_column(JSON, default=dict)
+    reasons: Mapped[list] = mapped_column(JSON, default=list)
+    remediation: Mapped[list] = mapped_column(JSON, default=list)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class OperationalHealthScore(Base):
+    __tablename__ = "operational_health_scores"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    environment: Mapped[str] = mapped_column(String(8))
+    snapshot_id: Mapped[str] = mapped_column(ForeignKey("state_snapshots.id"))
+    measurement_window: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(24))
+    overall_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    areas: Mapped[dict] = mapped_column(JSON, default=dict)
+    formula_version: Mapped[str] = mapped_column(String(32))
+    previous_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    trend: Mapped[str] = mapped_column(String(16), default="unchanged")
+    complete: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Recommendation(Base):
