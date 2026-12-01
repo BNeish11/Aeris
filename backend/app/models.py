@@ -31,6 +31,56 @@ class SourceRegistry(Base):
     metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class IngestionRecord(Base):
+    __tablename__ = "ingestion_records"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    environment: Mapped[str] = mapped_column(String(8))
+    source_name: Mapped[str] = mapped_column(String(80))
+    source_record_id: Mapped[str] = mapped_column(String(160))
+    source_version: Mapped[str] = mapped_column(String(80))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    freshness_status: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(24))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    raw_payload: Mapped[dict] = mapped_column(JSON)
+    quality: Mapped[dict] = mapped_column(JSON, default=dict)
+    __table_args__ = (
+        UniqueConstraint(
+            "environment",
+            "source_name",
+            "source_record_id",
+            "source_version",
+        ),
+    )
+
+
+class SourceHealth(Base):
+    __tablename__ = "source_health"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    environment: Mapped[str] = mapped_column(String(8))
+    source_name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(24))
+    last_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    freshness_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MonitoringJob(Base):
+    __tablename__ = "monitoring_jobs"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    environment: Mapped[str] = mapped_column(String(8))
+    source_name: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(24))
+    interval_seconds: Mapped[int] = mapped_column(Integer)
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
 class ImportBatch(Base):
     __tablename__ = "import_batches"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -228,6 +278,11 @@ class OperationalEvent(Base):
     environment: Mapped[str] = mapped_column(String(8))
     snapshot_id: Mapped[str] = mapped_column(ForeignKey("state_snapshots.id"))
     status: Mapped[str] = mapped_column(String(24))
+    event_version: Mapped[str] = mapped_column(String(80), default="1")
+    cause: Mapped[str] = mapped_column(String(80), default="unknown")
+    severity: Mapped[str] = mapped_column(String(24), default="monitoring")
+    detected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    affected_ids: Mapped[list] = mapped_column(JSON, default=list)
     evidence: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
