@@ -2,7 +2,7 @@
 
 AERIS is an educational airline disruption recovery decision-support MVP. It uses synthetic demonstration data and must not authorize real airline operations.
 
-## Phase 0 status
+## Phase 1 status
 
 Phase 0 currently provides:
 
@@ -10,7 +10,9 @@ Phase 0 currently provides:
 - A minimal FastAPI health endpoint at `http://localhost:8000/api/v1/system/health`.
 - A Vite React/TypeScript shell at `http://localhost:5173`.
 - Offline AI configuration defaults and a non-secret environment template.
-- No database files, migrations, operational data, model workflow, or consequential actions.
+- Phase 1 data foundation with isolated Live/Test SQLite engines, canonical
+  models, Alembic entry points, workbook staging, and deterministic seed
+  utilities.
 
 Phase 0 verification is complete. The shell still performs no automatic OpenAI
 calls, and all AI execution remains offline by default. The verified design and
@@ -60,5 +62,7 @@ OpenAI `2.44.0`, OpenAI Agents `0.6.9`, pydantic-settings `2.16.3`, and
 Uvicorn `0.55.0`, on Python `3.12.10`. The frontend uses the committed npm
 lockfile and its Vite/React/TypeScript toolchain.
 
-Phase 1 requires separate authorization. Do not create `live.db` or `test.db`
-manually; database files belong to the Phase 1 migration process.
+Phase 1 data is synthetic or imported from explicitly identified classroom
+sources; it is not Southwest operational data. Use the data-foundation services
+with an explicit environment and seed. Never reset Live, and do not begin
+Phase 2 source ingestion or operational agent work from these utilities.
