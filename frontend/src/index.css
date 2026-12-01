@@ -1,6 +1,8 @@
 :root {
   --background: #0b1420;
+  --sidebar: #111f2d;
   --card: #172838;
+  --secondary: #203444;
   --border: #304451;
   --teal: #35c7bb;
   --success: #35c98a;
@@ -24,4 +26,16 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
