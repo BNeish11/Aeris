@@ -50,5 +50,24 @@
 .auth-card input { padding: 11px; border: 1px solid var(--border); color: var(--text); background: var(--background); font: inherit; }
 .primary-button { padding: 12px; border: 1px solid var(--teal); color: var(--background); background: var(--teal); cursor: pointer; font: inherit; font-weight: 700; }
 .form-error { margin: 0; color: var(--critical); font-size: 12px; }
+.subtabs, .segmented { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab { padding: 8px 12px; border: 1px solid var(--border); color: var(--secondary-text); background: var(--secondary); cursor: pointer; font: inherit; font-size: 12px; }
+.tab.is-selected { border-color: var(--teal); color: var(--teal); }
+.filter-label { display: grid; gap: 7px; color: var(--secondary-text); font-size: 12px; }
+.filter-label input, .command-drawer textarea { padding: 10px; border: 1px solid var(--border); color: var(--text); background: var(--background); font: inherit; }
+.record-list { display: grid; gap: 8px; margin-top: 14px; }
+.record { border-top: 1px solid var(--border); padding: 10px 0; }
+.record summary { display: flex; justify-content: space-between; gap: 16px; cursor: pointer; color: var(--text); font-size: 13px; }
+.record summary span { color: var(--secondary-text); }
+.record dl { display: grid; gap: 6px; margin: 12px 0 0; padding: 12px; background: var(--secondary); font-size: 12px; }
+.record dl div { display: grid; grid-template-columns: minmax(110px, .35fr) 1fr; gap: 12px; }
+.record dt { color: var(--secondary-text); }
+.record dd { margin: 0; overflow-wrap: anywhere; }
+.control-panel { display: grid; gap: 12px; padding: 18px; max-width: 640px; }
+.control-panel h3 { margin: 4px 0 0; font-size: 14px; }
+.command-drawer { position: fixed; right: 24px; bottom: 76px; z-index: 2; display: grid; gap: 12px; width: min(420px, calc(100vw - 32px)); padding: 16px; }
+.preview-result { display: grid; gap: 6px; padding: 12px; border-left: 2px solid var(--teal); background: var(--secondary); font-size: 12px; }
+.preview-result span { color: var(--secondary-text); }
+.score-progress { display: block; width: 100%; height: 6px; margin-top: 6px; accent-color: var(--teal); }
 @media (max-width: 900px) { .metric-grid, .workflow-grid { grid-template-columns: repeat(2, 1fr); } .status-score { grid-template-columns: 1fr 1fr; } .status-score > div:last-child { display: none; } }
 @media (max-width: 640px) { .sidebar { width: 68px; flex-basis: 68px; } .sidebar nav span, .collapse-button span, .brand span { display: none; } .topbar-meta .connection { display: none; } .content { padding: 16px; } .metric-grid, .workflow-grid { grid-template-columns: 1fr; } .status-score { grid-template-columns: 1fr; } .score-message { border-left: 0; padding-left: 0; } }

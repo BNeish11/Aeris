@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     allowed_local_origin: str = "http://localhost:5173"
     ai_execution_mode: str = "offline"
+    session_secret: str = "aeris-local-session-secret"
 
     @property
     def allowed_origins(self) -> list[str]:
