@@ -348,6 +348,15 @@ class Recommendation(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     candidate_plan_id: Mapped[str] = mapped_column(ForeignKey("candidate_plans.id"))
     status: Mapped[str] = mapped_column(String(24))
+    environment: Mapped[str] = mapped_column(String(8), default="test")
+    event_id: Mapped[str | None] = mapped_column(String(64))
+    snapshot_id: Mapped[str | None] = mapped_column(String(64))
+    candidate_version: Mapped[int] = mapped_column(Integer, default=1)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    rationale: Mapped[str] = mapped_column(Text, default="")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Decision(Base):
@@ -355,6 +364,12 @@ class Decision(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     recommendation_id: Mapped[str] = mapped_column(ForeignKey("recommendations.id"))
     outcome: Mapped[str] = mapped_column(String(24))
+    actor: Mapped[str] = mapped_column(String(120), default="coo")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    idempotency_key: Mapped[str] = mapped_column(String(120), unique=True)
+    expected_version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class ExecutionTask(Base):
@@ -362,6 +377,28 @@ class ExecutionTask(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     recommendation_id: Mapped[str] = mapped_column(ForeignKey("recommendations.id"))
     status: Mapped[str] = mapped_column(String(24))
+    environment: Mapped[str] = mapped_column(String(8), default="test")
+    department: Mapped[str] = mapped_column(String(64), default="operations")
+    dependencies: Mapped[list] = mapped_column(JSON, default=list)
+    blockers: Mapped[list] = mapped_column(JSON, default=list)
+    completion_evidence: Mapped[list] = mapped_column(JSON, default=list)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SimulatedMutation(Base):
+    __tablename__ = "simulated_mutations"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    recommendation_id: Mapped[str] = mapped_column(ForeignKey("recommendations.id"))
+    environment: Mapped[str] = mapped_column(String(8))
+    entity_type: Mapped[str] = mapped_column(String(64))
+    entity_id: Mapped[str] = mapped_column(String(64))
+    before: Mapped[dict] = mapped_column(JSON, default=dict)
+    after: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class AuditEvent(Base):

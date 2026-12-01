@@ -10,6 +10,13 @@ export type ApiMeta = {
 
 export type ApiResponse<T> = T & { meta: ApiMeta }
 
+export type RecommendationAction = {
+  environment: Environment
+  expected_version: number
+  idempotency_key: string
+  reason: string
+}
+
 export const baseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -54,7 +61,7 @@ export function getDisruptions(environment: Environment, signal?: AbortSignal) {
 }
 
 export function getRecovery(environment: Environment, signal?: AbortSignal) {
-  return requestJson<ApiResponse<{ plans: Record<string, unknown>[]; actions: { mutations_enabled: boolean; reason: string } }>>(`/api/v1/recovery?environment=${environment}`, { signal })
+  return requestJson<ApiResponse<{ plans: Record<string, unknown>[]; recommendations: Record<string, unknown>[]; actions: { mutations_enabled: boolean; reason: string } }>>(`/api/v1/recovery?environment=${environment}`, { signal })
 }
 
 export function getProgress(environment: Environment, signal?: AbortSignal) {
@@ -81,6 +88,62 @@ export function previewCommand(environment: Environment, text: string, targetId?
   return requestJson<{ interpretation: string; intent_type: string; requires_confirmation: boolean; executable: boolean }>('/api/v1/commands/preview', {
     method: 'POST',
     body: JSON.stringify({ environment, text, target_id: targetId }),
+  })
+}
+
+export function confirmCommand(payload: { environment: Environment; text: string; target_id: string; expected_version: number; idempotency_key: string; reason: string }) {
+  return requestJson<Record<string, unknown>>('/api/v1/commands/confirm', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+function recoveryAction(path: string, payload: object) {
+  return requestJson<Record<string, unknown>>(path, { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function approveRecovery(recommendationId: string, payload: RecommendationAction) {
+  return recoveryAction(`/api/v1/recovery/${recommendationId}/approve`, payload)
+}
+
+export function rejectRecovery(recommendationId: string, payload: RecommendationAction) {
+  return recoveryAction(`/api/v1/recovery/${recommendationId}/reject`, payload)
+}
+
+export function escalateRecovery(recommendationId: string, payload: RecommendationAction) {
+  return recoveryAction(`/api/v1/recovery/${recommendationId}/escalate`, payload)
+}
+
+export function executeRecovery(recommendationId: string, payload: RecommendationAction) {
+  return recoveryAction(`/api/v1/recovery/${recommendationId}/execute`, payload)
+}
+
+export function modifyRecovery(recommendationId: string, payload: RecommendationAction & { details: Record<string, unknown> }) {
+  return recoveryAction(`/api/v1/recovery/${recommendationId}/modify`, payload)
+}
+
+export function sendRecoveryToDepartment(recommendationId: string, payload: RecommendationAction & { department: string }) {
+  return recoveryAction(`/api/v1/recovery/${recommendationId}/send-to-department`, payload)
+}
+
+export function requestAnalysis(environment: Environment, candidateId: string, reason: string) {
+  return requestJson<Record<string, unknown>>('/api/v1/recovery/request-analysis', {
+    method: 'POST',
+    body: JSON.stringify({ environment, candidate_id: candidateId, reason }),
+  })
+}
+
+export function updateTask(taskId: string, payload: { environment: Environment; status: 'pending' | 'in_progress' | 'blocked' | 'completed'; evidence?: string[]; blocker?: string }) {
+  return requestJson<Record<string, unknown>>(`/api/v1/progress/tasks/${taskId}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function resetScenario(seed?: number) {
+  return requestJson<{ environment: 'test'; snapshot_id: string; audit_retained: boolean }>('/api/v1/scenarios/reset', {
+    method: 'POST',
+    body: JSON.stringify({ environment: 'test', ...(seed === undefined ? {} : { seed }) }),
   })
 }
 

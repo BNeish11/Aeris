@@ -15,11 +15,18 @@ from sqlalchemy.orm import Session as DbSession
 from backend.app.api.auth import require_session
 from backend.app.api.contracts import (
     ApiMeta,
+    AnalysisRequest,
+    CommandConfirmRequest,
+    DepartmentDispatchRequest,
     Environment,
     EnvironmentRequest,
     Page,
     PreviewRequest,
     PreviewResponse,
+    RecommendationActionRequest,
+    RecommendationModifyRequest,
+    ResetRequest,
+    TaskUpdateRequest,
 )
 from backend.app.db.engines import create_engine_for
 from backend.app.models import (
@@ -34,12 +41,26 @@ from backend.app.models import (
     OperationalHealthScore,
     PassengerGroup,
     RecoveryResource,
+    Recommendation,
     RuleEvaluation,
     RuleRegistry,
     SourceHealth,
     StateSnapshot,
     ToolInvocation,
     WorkflowRun,
+)
+from backend.app.services.data_foundation import reset_test_database
+from backend.app.services.execution import (
+    AuthorizationError,
+    ConflictError,
+    ExecutionError,
+    ValidationError,
+    decide_recommendation,
+    execute_recommendation,
+    modify_recommendation,
+    request_analysis,
+    send_to_department,
+    update_task,
 )
 
 
@@ -195,7 +216,13 @@ def recovery(environment: Environment = Query("test")) -> dict[str, Any]:
         return {
             "meta": _meta(environment, _latest_snapshot(session, environment)),
             "plans": [_row(candidate) for candidate in candidates],
-            "actions": {"mutations_enabled": False, "reason": "phase8_deferred"},
+            "recommendations": [
+                _row(item)
+                for item in session.scalars(
+                    select(Recommendation).where(Recommendation.environment == environment).order_by(Recommendation.updated_at.desc())
+                ).all()
+            ],
+            "actions": {"mutations_enabled": True, "reason": "backend_revalidated"},
         }
     finally:
         _close(session)
@@ -282,6 +309,165 @@ def settings(environment: Environment = Query("test")) -> dict[str, Any]:
         _close(session)
 
 
+def _phase8_failure(exc: ExecutionError) -> HTTPException:
+    if isinstance(exc, AuthorizationError):
+        return HTTPException(status_code=403, detail={"code": "authorization_required", "message": str(exc)})
+    if isinstance(exc, ConflictError):
+        return HTTPException(status_code=409, detail={"code": "stale_or_conflicting_request", "message": str(exc)})
+    return HTTPException(status_code=422, detail={"code": "phase8_validation_failed", "message": str(exc)})
+
+
+def _phase8_recommendation(session: DbSession, recommendation_id: str, environment: Environment) -> Recommendation:
+    recommendation = session.get(Recommendation, recommendation_id)
+    if recommendation is None:
+        raise HTTPException(status_code=404, detail="recommendation_not_found")
+    if recommendation.environment != environment:
+        raise HTTPException(status_code=409, detail="cross_environment_mutation")
+    return recommendation
+
+
+@router.post("/recovery/{recommendation_id}/approve", dependencies=[Depends(_authenticated)])
+def approve_recovery(
+    recommendation_id: str,
+    payload: RecommendationActionRequest,
+    auth: object = Depends(require_session),
+) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        recommendation = _phase8_recommendation(session, recommendation_id, payload.environment)
+        decision = decide_recommendation(session, recommendation_id=recommendation.id, outcome="approved", actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key)
+        session.commit()
+        return {"recommendation": _row(recommendation), "decision": _row(decision)}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/recovery/{recommendation_id}/reject", dependencies=[Depends(_authenticated)])
+def reject_recovery(recommendation_id: str, payload: RecommendationActionRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        recommendation = _phase8_recommendation(session, recommendation_id, payload.environment)
+        decision = decide_recommendation(session, recommendation_id=recommendation.id, outcome="rejected", actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key)
+        session.commit()
+        return {"recommendation": _row(recommendation), "decision": _row(decision)}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/recovery/{recommendation_id}/escalate", dependencies=[Depends(_authenticated)])
+def escalate_recovery(recommendation_id: str, payload: RecommendationActionRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        recommendation = _phase8_recommendation(session, recommendation_id, payload.environment)
+        decision = decide_recommendation(session, recommendation_id=recommendation.id, outcome="escalated", actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key)
+        session.commit()
+        return {"recommendation": _row(recommendation), "decision": _row(decision)}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/recovery/{recommendation_id}/modify", dependencies=[Depends(_authenticated)])
+def modify_recovery(recommendation_id: str, payload: RecommendationModifyRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        _phase8_recommendation(session, recommendation_id, payload.environment)
+        replacement = modify_recommendation(session, recommendation_id=recommendation_id, actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key, details=payload.details)
+        session.commit()
+        return {"recommendation": _row(replacement)}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/recovery/{recommendation_id}/execute", dependencies=[Depends(_authenticated)])
+def execute_recovery(recommendation_id: str, payload: RecommendationActionRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        _phase8_recommendation(session, recommendation_id, payload.environment)
+        recommendation = execute_recommendation(session, recommendation_id=recommendation_id, actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key)
+        session.commit()
+        return {"recommendation": _row(recommendation)}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/recovery/{recommendation_id}/send-to-department", dependencies=[Depends(_authenticated)])
+def dispatch_recovery(recommendation_id: str, payload: DepartmentDispatchRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        _phase8_recommendation(session, recommendation_id, payload.environment)
+        tasks = send_to_department(session, recommendation_id=recommendation_id, actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key, department=payload.department)
+        session.commit()
+        return {"tasks": [_row(task) for task in tasks]}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/recovery/request-analysis", dependencies=[Depends(_authenticated)])
+def analysis_request(payload: AnalysisRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        candidate = session.get(CandidatePlan, payload.candidate_id)
+        if candidate is None:
+            raise HTTPException(status_code=404, detail="candidate_not_found")
+        recommendation = request_analysis(session, candidate=candidate, environment=payload.environment, actor=auth.actor)
+        recommendation.rationale = payload.reason
+        session.commit()
+        return {"recommendation": _row(recommendation)}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/progress/tasks/{task_id}", dependencies=[Depends(_authenticated)])
+def task_update(task_id: str, payload: TaskUpdateRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    session = _db(payload.environment)
+    try:
+        task = update_task(session, task_id=task_id, actor=auth.actor, status=payload.status, evidence=payload.evidence, blocker=payload.blocker)
+        session.commit()
+        return {"task": _row(task)}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
+
+
+@router.post("/scenarios/reset", dependencies=[Depends(_authenticated)])
+def reset_scenario(payload: ResetRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    if auth.actor != "coo":
+        raise HTTPException(status_code=403, detail="coo_authorization_required")
+    root = Path.cwd()
+    snapshot_id = reset_test_database(root=root, seed=payload.seed or 20261130)
+    audit_session = _db("test")
+    try:
+        _audit = AuditEvent(id=uuid4().hex, environment="test", action="test_environment_reset", created_at=datetime.now(timezone.utc), details={"actor": auth.actor, "outcome": "reset", "snapshot_id": snapshot_id, "retains_audit": True})
+        audit_session.add(_audit)
+        audit_session.commit()
+    finally:
+        _close(audit_session)
+    return {"environment": "test", "snapshot_id": snapshot_id, "audit_retained": True}
+
+
 @router.post("/commands/preview", response_model=PreviewResponse, dependencies=[Depends(_authenticated)])
 def command_preview(payload: PreviewRequest) -> PreviewResponse:
     lowered = payload.text.lower()
@@ -294,6 +480,31 @@ def command_preview(payload: PreviewRequest) -> PreviewResponse:
         requires_confirmation=consequential,
         target_id=payload.target_id,
     )
+
+
+@router.post("/commands/confirm", dependencies=[Depends(_authenticated)])
+def command_confirm(payload: CommandConfirmRequest, auth: object = Depends(require_session)) -> dict[str, Any]:
+    lowered = payload.text.lower()
+    if not any(word in lowered for word in ("approve", "reject", "execute", "assign", "send", "escalate")):
+        return {"confirmed": True, "intent_type": "information", "message": "The confirmed request did not require a consequential mutation."}
+    session = _db(payload.environment)
+    try:
+        recommendation = _phase8_recommendation(session, payload.target_id, payload.environment)
+        action = "approved" if "approve" in lowered else "rejected" if "reject" in lowered else "escalated" if "escalate" in lowered else "executed" if "execute" in lowered else "assigned"
+        if action == "assigned":
+            result: Any = send_to_department(session, recommendation_id=recommendation.id, actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key, department="network-operations")
+            body = {"tasks": [_row(task) for task in result]}
+        elif action == "executed":
+            body = {"recommendation": _row(execute_recommendation(session, recommendation_id=recommendation.id, actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key))}
+        else:
+            body = {"recommendation": _row(recommendation), "decision": _row(decide_recommendation(session, recommendation_id=recommendation.id, outcome=action, actor=auth.actor, reason=payload.reason, expected_version=payload.expected_version, idempotency_key=payload.idempotency_key))}
+        session.commit()
+        return {"confirmed": True, **body}
+    except ExecutionError as exc:
+        session.rollback()
+        raise _phase8_failure(exc) from exc
+    finally:
+        _close(session)
 
 
 @router.post("/environment", dependencies=[Depends(_authenticated)])

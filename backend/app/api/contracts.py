@@ -48,9 +48,61 @@ class PreviewResponse(BaseModel):
     target_id: str | None = None
 
 
+class CommandConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: Environment
+    text: str = Field(min_length=1, max_length=2_000)
+    target_id: str = Field(min_length=1, max_length=64)
+    expected_version: int = Field(ge=1)
+    idempotency_key: str = Field(min_length=8, max_length=120)
+    reason: str = Field(min_length=1, max_length=2_000)
+
+
 class EnvironmentRequest(BaseModel):
     environment: Environment
     scenario_id: str | None = None
+
+
+class RecommendationActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: Environment
+    expected_version: int = Field(ge=1)
+    idempotency_key: str = Field(min_length=8, max_length=120)
+    reason: str = Field(min_length=1, max_length=2_000)
+
+
+class RecommendationModifyRequest(RecommendationActionRequest):
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class AnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: Environment
+    candidate_id: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=1, max_length=2_000)
+
+
+class DepartmentDispatchRequest(RecommendationActionRequest):
+    department: str = Field(min_length=1, max_length=64)
+
+
+class TaskUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: Environment
+    status: Literal["pending", "in_progress", "blocked", "completed"]
+    evidence: list[str] = Field(default_factory=list, max_length=50)
+    blocker: str | None = Field(default=None, max_length=500)
+
+
+class ResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: Literal["test"]
+    seed: int | None = None
 
 
 class SessionResponse(BaseModel):
