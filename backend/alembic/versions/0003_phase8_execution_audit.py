@@ -2,6 +2,7 @@
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy import inspect
 
 revision = "0003_phase8_execution_audit"
 down_revision = "0002_phase5_compliance_scoring"
@@ -10,6 +11,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    inspector = inspect(op.get_bind())
     for table, columns in {
         "recommendations": (
             sa.Column("environment", sa.String(8), nullable=True),
@@ -42,26 +44,31 @@ def upgrade() -> None:
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         ),
     }.items():
+        existing = {column["name"] for column in inspector.get_columns(table)}
         for column in columns:
-            op.add_column(table, column)
-    op.create_index(
-        "uq_decisions_idempotency_key",
-        "decisions",
-        ["idempotency_key"],
-        unique=True,
-    )
-    op.create_table(
-        "simulated_mutations",
-        sa.Column("id", sa.String(64), primary_key=True),
-        sa.Column("recommendation_id", sa.String(64), sa.ForeignKey("recommendations.id"), nullable=False),
-        sa.Column("environment", sa.String(8), nullable=False),
-        sa.Column("entity_type", sa.String(64), nullable=False),
-        sa.Column("entity_id", sa.String(64), nullable=False),
-        sa.Column("before", sa.JSON(), nullable=False),
-        sa.Column("after", sa.JSON(), nullable=False),
-        sa.Column("status", sa.String(24), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-    )
+            if column.name not in existing:
+                op.add_column(table, column)
+    index_names = {index["name"] for index in inspector.get_indexes("decisions")}
+    if "uq_decisions_idempotency_key" not in index_names:
+        op.create_index(
+            "uq_decisions_idempotency_key",
+            "decisions",
+            ["idempotency_key"],
+            unique=True,
+        )
+    if not inspector.has_table("simulated_mutations"):
+        op.create_table(
+            "simulated_mutations",
+            sa.Column("id", sa.String(64), primary_key=True),
+            sa.Column("recommendation_id", sa.String(64), sa.ForeignKey("recommendations.id"), nullable=False),
+            sa.Column("environment", sa.String(8), nullable=False),
+            sa.Column("entity_type", sa.String(64), nullable=False),
+            sa.Column("entity_id", sa.String(64), nullable=False),
+            sa.Column("before", sa.JSON(), nullable=False),
+            sa.Column("after", sa.JSON(), nullable=False),
+            sa.Column("status", sa.String(24), nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        )
 
 
 def downgrade() -> None:

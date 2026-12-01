@@ -55,7 +55,16 @@ The frontend defaults to `http://localhost:8000`. Set `VITE_API_BASE_URL` in `fr
 Set-Location frontend
 npm run lint
 npm run build
+npm test
+npm run test:e2e
 ```
+
+The browser suite uses deterministic API fixtures for UI validation and runs
+with the local Chromium installed by `npx playwright install chromium`. It does
+not invoke active AI or external operational sources. The demo account is
+`coo` / `aeris-demo`; use Test mode and the Scenario Lab reset for offline
+rehearsal. Active model validation requires a separately approved scope and
+cost estimate and is not part of the default checks.
 
 Verified Phase 0 backend pins are FastAPI `0.115.12`, HTTPX `0.28.1`,
 OpenAI `2.44.0`, OpenAI Agents `0.6.9`, pydantic-settings `2.16.3`, and
