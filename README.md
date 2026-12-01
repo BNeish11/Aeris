@@ -35,6 +35,13 @@ approved connectivity test is required. Never commit or print the value.
 Operational application startup, health checks, polling, and scheduled
 monitoring must not make model calls.
 
+Active AI runs require `AI_EXECUTION_MODE=active`, a server-side
+`OPENAI_API_KEY`, and an explicit approval in the Overview "Live AI activity"
+panel (or `approve_model_calls: true` on `POST /api/v1/ai/workflows/active`).
+Each run is capped at 15 model calls with zero automatic retries. The panel
+streams step metadata from `GET /api/v1/ai/activity`; it never shows model
+reasoning.
+
 ### Frontend
 
 ```powershell

@@ -256,6 +256,67 @@ class Phase4WorkflowTest(unittest.TestCase):
                 self.assertEqual(statuses, ["completed", "failed"])
             engine.dispose()
 
+    def test_active_workflow_emits_metadata_steps_and_per_role_models(self) -> None:
+        import asyncio
+        from backend.app.workflows.ai_controller import AIWorkflowController
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            snapshot_id = seed_environment("test", root=root, seed=24, days=1)
+            engine = create_engine_for("test", root)
+            with Session(engine) as session:
+                session.add(
+                    OperationalEvent(
+                        id="event-steps",
+                        environment="test",
+                        snapshot_id=snapshot_id,
+                        status="monitoring",
+                        event_version="1",
+                    )
+                )
+                session.commit()
+                context = EventContext(
+                    mode="test",
+                    event_id="event-steps",
+                    event_version="1",
+                    snapshot_id=snapshot_id,
+                )
+                model = self.MockModel()
+                requested_models: list[str] = []
+                steps: list[dict] = []
+
+                def model_for_role(name: str):
+                    requested_models.append(name)
+                    return model
+
+                asyncio.run(
+                    AIWorkflowController(session).run_active(
+                        context,
+                        model_for_role=model_for_role,
+                        on_step=steps.append,
+                    )
+                )
+                self.assertEqual(
+                    requested_models,
+                    ["gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-sol"],
+                )
+                types = [step["type"] for step in steps]
+                self.assertEqual(
+                    types,
+                    [
+                        "tool_completed",
+                        "agent_started", "agent_completed",
+                        "agent_started", "agent_completed",
+                        "agent_started", "agent_completed",
+                        "workflow_completed",
+                    ],
+                )
+                for step in steps:
+                    self.assertFalse(
+                        {"reasoning_text", "rationale", "output"} & step.keys()
+                    )
+            engine.dispose()
+
 
 if __name__ == "__main__":
     unittest.main()

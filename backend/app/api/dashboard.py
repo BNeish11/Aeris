@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,10 +10,12 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
 from backend.app.api.auth import require_session
+from backend.app.config import settings as app_settings
 from backend.app.api.contracts import (
     ApiMeta,
     AnalysisRequest,
@@ -51,6 +54,14 @@ from backend.app.models import (
 )
 from backend.app.services.data_foundation import reset_test_database
 from backend.app.agents.factory import APPROVED_AGENTS
+from backend.app.agents.contracts import EventContext
+from backend.app.workflows.activity import activity_log
+from backend.app.workflows.active_model import build_active_model
+from backend.app.workflows.ai_controller import (
+    AIWorkflowController,
+    DuplicateWorkflowError,
+    WorkflowLimitError,
+)
 from backend.app.services.execution import (
     AuthorizationError,
     ConflictError,
@@ -66,6 +77,12 @@ from backend.app.services.execution import (
 
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
+
+
+class ActiveAnalysisRequest(BaseModel):
+    environment: Environment = "test"
+    event_id: str
+    approve_model_calls: bool = False
 
 
 def _db(environment: Environment) -> DbSession:
@@ -516,6 +533,81 @@ def command_confirm(payload: CommandConfirmRequest, auth: object = Depends(requi
         raise _phase8_failure(exc) from exc
     finally:
         _close(session)
+
+
+@router.post("/ai/workflows/active", dependencies=[Depends(_authenticated)])
+async def run_active_analysis(payload: ActiveAnalysisRequest) -> dict[str, Any]:
+    if app_settings.ai_execution_mode != "active":
+        raise HTTPException(status_code=409, detail="ai_execution_mode_offline")
+    if not payload.approve_model_calls:
+        raise HTTPException(status_code=400, detail="model_calls_not_approved")
+    if not app_settings.openai_api_key:
+        raise HTTPException(status_code=503, detail="openai_api_key_missing")
+    session = _db(payload.environment)
+    try:
+        event = session.get(OperationalEvent, payload.event_id)
+        if event is None or event.environment != payload.environment:
+            raise HTTPException(status_code=404, detail="event_not_found")
+        context = EventContext(
+            mode=payload.environment,
+            event_id=event.id,
+            event_version=event.event_version,
+            snapshot_id=event.snapshot_id,
+        )
+        environment = payload.environment
+
+        def record(step: dict[str, Any]) -> None:
+            activity_log.record(environment, step)
+
+        record({"type": "workflow_started", "event_id": event.id})
+        try:
+            recommendation = await AIWorkflowController(session).run_active(
+                context,
+                model_for_role=lambda name: build_active_model(app_settings.openai_api_key, name),
+                on_step=record,
+            )
+        except DuplicateWorkflowError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except WorkflowLimitError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"active_workflow_failed:{type(exc).__name__}",
+            ) from exc
+        return {
+            "environment": environment,
+            "event_id": event.id,
+            "execution_mode": recommendation.execution_mode,
+            "executable": recommendation.executable,
+            "eligible_candidate_ids": list(recommendation.eligible_candidate_ids),
+            "explanation": recommendation.explanation,
+        }
+    finally:
+        _close(session)
+
+
+@router.get("/ai/activity", dependencies=[Depends(_authenticated)])
+async def ai_activity_stream(
+    request: Request,
+    environment: Environment = Query("test"),
+    last_event_id: str | None = Query(None, alias="lastEventId"),
+) -> StreamingResponse:
+    async def stream() -> AsyncIterator[str]:
+        cursor = int(last_event_id) if last_event_id and last_event_id.isdigit() else 0
+        while not await request.is_disconnected():
+            for entry in activity_log.since(environment, cursor):
+                cursor = entry["seq"]
+                payload = json.dumps(entry, default=str)
+                yield f"id: {cursor}\nevent: activity\ndata: {payload}\n\n"
+            yield ": heartbeat\n\n"
+            await asyncio.sleep(1)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+    )
 
 
 @router.post("/environment", dependencies=[Depends(_authenticated)])

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from typing import Any, Callable
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -141,14 +142,22 @@ class AIWorkflowController:
         self,
         context: EventContext,
         *,
-        model,
+        model=None,
+        model_for_role: Callable[[str], Any] | None = None,
         candidate_ids: tuple[str, ...] = (),
+        on_step: Callable[[dict[str, Any]], None] | None = None,
     ) -> ConsolidatedRecommendation:
-        """Run the three approved roles against an injected Agents SDK model.
+        """Run the three approved roles against an Agents SDK model.
 
-        The model is injected deliberately so local tests can prove active
-        workflow sequencing without contacting an API.
+        Tests inject a single mock model. The live path passes
+        `model_for_role` so each role uses its approved model. `on_step`
+        receives metadata-only progress events and never reasoning text.
         """
+
+        def emit(**event: Any) -> None:
+            if on_step is not None:
+                on_step({**event, "call_count": run.call_count, "max_calls": self.max_calls})
+
         from agents import RunConfig, Runner
 
         existing = self.session.scalar(
@@ -194,6 +203,7 @@ class AIWorkflowController:
                     evidence_ids=list(context.evidence_ids),
                 )
             )
+            emit(type="tool_completed", tool_name="deterministic_facts", candidate_count=len(candidates))
             prompt = json.dumps(
                 {
                     "event": context.model_dump(),
@@ -216,10 +226,12 @@ class AIWorkflowController:
                 )
                 self.session.add(agent_run)
                 self.session.flush()
+                emit(type="agent_started", role=configuration.role, model=configuration.model, reasoning=configuration.reasoning)
                 try:
+                    role_model = model_for_role(configuration.model) if model_for_role is not None else model
                     agent = build_agent(
                         configuration,
-                        model_override=model,
+                        model_override=role_model,
                         output_type=output_type,
                     )
                     result = await Runner.run(
@@ -246,6 +258,13 @@ class AIWorkflowController:
                     if usage is not None:
                         agent_run.input_tokens = usage.input_tokens
                         agent_run.output_tokens = usage.output_tokens
+                    emit(
+                        type="agent_completed",
+                        role=configuration.role,
+                        model=configuration.model,
+                        input_tokens=agent_run.input_tokens,
+                        output_tokens=agent_run.output_tokens,
+                    )
                 except Exception as exc:
                     agent_run.status = "failed"
                     agent_run.error = str(exc)
@@ -255,6 +274,7 @@ class AIWorkflowController:
                     run.finished_at = datetime.now(timezone.utc)
                     run.usage = {"model_calls": run.call_count}
                     self.session.commit()
+                    emit(type="agent_failed", role=configuration.role, model=configuration.model, error=type(exc).__name__)
                     raise
             strategy = role_outputs[-1]
             valid_ids = {candidate.id for candidate in candidates if candidate.status == "eligible"}
@@ -290,10 +310,16 @@ class AIWorkflowController:
                 ),
             }
             self.session.commit()
+            emit(
+                type="workflow_completed",
+                roles_completed=len(role_outputs),
+                eligible_count=len(eligible),
+            )
             return recommendation
-        except Exception:
+        except Exception as exc:
             if run.status != "failed":
                 run.status = "failed"
                 run.finished_at = datetime.now(timezone.utc)
                 self.session.commit()
+            emit(type="workflow_failed", error=type(exc).__name__)
             raise

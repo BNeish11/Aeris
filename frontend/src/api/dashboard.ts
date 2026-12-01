@@ -148,3 +148,33 @@ export function changeEnvironment(environment: Environment) {
 export function subscribeToEvents(environment: Environment) {
   return new EventSource(`${baseUrl}/api/v1/system/events?environment=${environment}`)
 }
+
+export type AiActivityEntry = {
+  seq: number
+  environment: Environment
+  timestamp: string
+  type: 'workflow_started' | 'tool_completed' | 'agent_started' | 'agent_completed' | 'agent_failed' | 'workflow_completed' | 'workflow_failed'
+  role?: string
+  model?: string
+  reasoning?: string
+  tool_name?: string
+  call_count?: number
+  max_calls?: number
+  input_tokens?: number | null
+  output_tokens?: number | null
+  error?: string
+  roles_completed?: number
+  eligible_count?: number
+  event_id?: string
+}
+
+export function subscribeToAiActivity(environment: Environment) {
+  return new EventSource(`${baseUrl}/api/v1/ai/activity?environment=${environment}`)
+}
+
+export function runActiveAnalysis(environment: Environment, eventId: string) {
+  return requestJson<{ environment: Environment; event_id: string; execution_mode: string; executable: boolean; eligible_candidate_ids: string[]; explanation: string }>('/api/v1/ai/workflows/active', {
+    method: 'POST',
+    body: JSON.stringify({ environment, event_id: eventId, approve_model_calls: true }),
+  })
+}
