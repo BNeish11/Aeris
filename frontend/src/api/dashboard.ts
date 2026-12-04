@@ -34,6 +34,10 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   return (await response.json()) as T
 }
 
+export function getSystemHealth(signal?: AbortSignal) {
+  return requestJson<{ ai_execution_mode: 'offline' | 'active' }>('/api/v1/system/health', { signal })
+}
+
 export function getOverview(environment: Environment, signal?: AbortSignal) {
   return requestJson<ApiResponse<{ summary: Record<string, number>; health: Record<string, unknown> | null; events: Record<string, unknown>[]; updates: Record<string, unknown>[] }>>(`/api/v1/overview?environment=${environment}`, { signal })
 }

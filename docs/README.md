@@ -7,7 +7,7 @@ AERIS is an educational airline disruption recovery decision-support MVP. It use
 Phase 0 currently provides:
 
 - A pinned Python 3.12 backend environment in `.venv`.
-- A minimal FastAPI health endpoint at `http://localhost:8000/api/v1/system/health`.
+- A minimal FastAPI health endpoint at `http://localhost:8001/api/v1/system/health`.
 - A Vite React/TypeScript shell at `http://localhost:5173`.
 - Offline AI configuration defaults and a non-secret environment template.
 - No database files, migrations, operational data, model workflow, or consequential actions.
@@ -25,7 +25,7 @@ connectivity evidence is recorded in
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 Copy-Item .env.example .env
-.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload --port 8000
+.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload --port 8001
 ```
 
 Enter `OPENAI_API_KEY` only in the local, ignored `.env` file when an explicitly
@@ -41,7 +41,7 @@ npm install
 npm run dev -- --port 5173
 ```
 
-The frontend defaults to `http://localhost:8000`. Set `VITE_API_BASE_URL` in `frontend/.env` only when using another local backend address.
+The frontend uses relative `/api` requests, which the Vite proxy forwards to `http://127.0.0.1:8001`. Set `VITE_API_BASE_URL` in `frontend/.env` only when using another local backend address.
 
 ## Verification
 
